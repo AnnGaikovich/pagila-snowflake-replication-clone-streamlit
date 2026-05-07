@@ -35,6 +35,3 @@ All grants are executed after cloning because permissions are not cloned with th
 
 ## Requirements
 Docker, Airbyte (local or cloud), Snowflake account, role ACCOUNTADMIN for the app.
-
-## GIT Repository
-snowflake-pagila-clone-tool
