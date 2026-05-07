@@ -15,7 +15,6 @@ with col1:
     owner_role = st.text_input("Owner role (development)", value="DEVELOPMENT")
 with col2:
     source_db = st.text_input("Source database (clone from)", value="PAGILA_DB")
-    # Исправлено: роль по умолчанию теперь READ_ONLY_ROLE (как в вашей системе)
     readonly_role = st.text_input("Read-only role", value="READ_ONLY_ROLE")
 
 overwrite = st.checkbox("Drop existing target database if it exists", value=True)
