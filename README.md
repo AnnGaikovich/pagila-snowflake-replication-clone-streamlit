@@ -1,37 +1,54 @@
-# Snowflake Pagila Clone Tool
+# Snowflake DB Clone & Governance Tool
 
-One‑click environment: local Pagila (PostgreSQL) → Airbyte → Snowflake → Streamlit app that clones the database and grants proper permissions to `DEVELOPMENT` and `READ_ONLY_ROLE`.
+Production‑ready Streamlit app that clones any Snowflake database, transfers **full ownership** to a development role, and grants **read‑only access** – all with one click.
 
 ## Architecture
-- **PostgreSQL (Pagila)** – Docker Compose with sample data.
-- **Airbyte** – replicates all tables to Snowflake (Full refresh | Overwrite).
-- **Streamlit (Snowflake native)** – clones `PAGILA_DB` to a new database and issues granular privileges.
 
-## Quick start
-1. **Start Pagila**  
-   ```bash
-   docker compose up -d
-   ```
-2. **Set up Airbyte**  
-   - Source: Postgres (`host.docker.internal:5432`, database `pagila`, user `postgres`, password `123456`).  
-   - Destination: Snowflake (your account, warehouse, role `ACCOUNTADMIN`).  
-   - Connection: all tables (skip materialized views or refresh them later).  
-3. **Prepare Snowflake roles**  
-   ```sql
-   CREATE ROLE IF NOT EXISTS DEVELOPMENT;
-   CREATE ROLE IF NOT EXISTS READ_ONLY_ROLE;
-   GRANT ROLE DEVELOPMENT TO USER <you>;
-   GRANT ROLE READ_ONLY_ROLE TO USER <you>;
-   ```
-4. **Create Streamlit app** inside Snowflake → paste the code from `streamlit_app.py`. Run it.
+- **Source DB**: `PAGILA_DB` (replicated from local PostgreSQL via Airbyte)  
+- **Target DB**: `PAGILA_DEV_CLONE`  
+- **Permissions**:
+  - `DEVELOPMENT` role → full ownership of the cloned database + all objects (existing + future)
+  - `READ_ONLY_ROLE` → `USAGE` + `SELECT` on all current and future schemas/tables
+
+   
+Prepare Snowflake roles (run once as ACCOUNTADMIN)
+
+## sql
+CREATE ROLE IF NOT EXISTS DEVELOPMENT;
+CREATE ROLE IF NOT EXISTS READ_ONLY_ROLE;
+GRANT ROLE DEVELOPMENT TO USER <your_username>;
+GRANT ROLE READ_ONLY_ROLE TO USER <your_username>;
+
+## Create the Streamlit app inside Snowflake
+
+- Snowsight → Streamlit → + New Streamlit App
+- Name it, choose any database/schema, paste streamlit_app.py
+- Run the app
+- Use the app
+- Set Source database (e.g., PAGILA_DB)
+- Set Target database (e.g., PAGILA_DEV_CLONE)
+- Toggle Overwrite if you want to replace an existing database
+- Click Deploy Environment
+
+## What the app does (SQL commands)
+Step	SQL (simplified)	Purpose
+1	`GRANT OWNERSHIP ... REVOKE CURRENT GRANTS`	Take back ownership from previous owner (if overwriting)
+2	`DROP DATABASE`	Remove old clone
+3	`CREATE DATABASE ... CLONE`	Instant clone of the source
+4	`GRANT OWNERSHIP ON DATABASE`	Transfer full ownership to DEVELOPMENT
+5	`GRANT OWNERSHIP ON ALL SCHEMAS/TABLES/VIEWS/STAGES/FILE FORMATS/PROCEDURES/FUNCTIONS`	Transfer ownership of all existing objects
+6	`GRANT ALL PRIVILEGES ON FUTURE ...	Give DEVELOPMENT` full control over future objects
+7	`GRANT USAGE/SELECT ... to READ_ONLY_ROLE`	Read‑only access to everything
 
 ## Why these GRANTs?
-- `ALL PRIVILEGES ON DATABASE | ALL SCHEMAS | ALL TABLES` → full control for developers (but `OWNERSHIP` stays with admin).  
-- `ALL PRIVILEGES ON FUTURE SCHEMAS/TABLES` → new objects automatically inherit full rights.  
-- `USAGE ON DATABASE/SCHEMAS + SELECT ON ALL TABLES` → read‑only role can navigate and query.
-- `USAGE + SELECT ON FUTURE` → future schemas/tables also become readable.
-
-All grants are executed after cloning because permissions are not cloned with the data.
+- OWNERSHIP transfer – The development role becomes the true owner. This allows it to modify, drop, or grant further permissions without needing ACCOUNTADMIN.
+- COPY CURRENT GRANTS – Preserves existing privileges (if any) during ownership transfer.
+- FUTURE grants – New schemas, tables, etc., are automatically accessible – no manual intervention later.
+- Read‑only role gets only USAGE (to navigate) and SELECT (to read data) – no CREATE, INSERT, UPDATE, or DELETE.
+- All commands are executed after cloning because privileges are not cloned with the data.
 
 ## Requirements
-Docker, Airbyte (local or cloud), Snowflake account, role ACCOUNTADMIN for the app.
+- Snowflake account with ACCOUNTADMIN role (or equivalent)
+- Docker (only if you replicate Pagila locally – not required if you already have a source database in Snowflake)
+- Airbyte (optional for initial replication)
+
